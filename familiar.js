@@ -22,24 +22,30 @@ function parse(t,from,expect){t=t.replace(/\s/g,"");let m=t.match(/(\d{1,3})[:.;
 async function readFrom(ref,crop){for(const s of spots){if(!img[s.k])continue;const p=ref.findSubimage(img[s.k])[0];if(!p)continue;
   const t=await nwChat.raw(digits(crop(p.x+s.x,p.y+s.y,s.w,s.h))),v=parse(t,s.k,null);if(v!==null)return{secs:v,from:s.k}}
  return null}
-let busy=false,last=0,got=null,at=0,seen=0,low=null;
+let busy=false,last=0,got=null,at=0,low=null,gone=false,locks=0;
 const expected=()=>got===null?null:Math.max(0,got-(Date.now()-at)/1000);
 function accept(v){const e=expected();
  // a sudden big drop (or a low first reading) has to be read twice before it counts
  if(v<(e===null?300:e-90)){if(low===null||Math.abs(low-v)>90){low=v;return}}
- low=null;got=v;at=Date.now()}
+ low=null;got=v;at=Date.now();gone=false}
 async function scan(){busy=true;try{const ref=A1lib.captureHoldFullRs();if(!ref)return;
+  // padlock twice in a row after a familiar was being tracked: it died, was dismissed or ran out
+  if(img.lock&&ref.findSubimage(img.lock)[0]){if(got!==null&&++locks>=2){gone=true;got=null;low=null}return}
+  locks=0;
   // find the icons in the held capture before any await
   const found=spots.map(s=>img[s.k]&&ref.findSubimage(img[s.k])[0]);
-  // an icon on screen means the familiar is there, even if its time can't be read
-  if(found.some(Boolean))seen=Date.now();
   for(let n=0;n<spots.length;n++){const p=found[n],s=spots[n];if(!p)continue;const d=A1lib.capture(p.x+s.x,p.y+s.y,s.w,s.h);
    const v=parse(await nwChat.raw(digits(d)),s.k,expected());if(v!==null){accept(v);return}}
  }catch(e){console.log("familiar read failed",e)}finally{busy=false}}
+// show the time being tracked on the alert row
+function label(t){for(const n of document.querySelectorAll("#alertroot .al-name"))if(/familiar/i.test(n.textContent))n.dataset.time=t}
+const style=document.createElement("style");style.textContent='.al-name[data-time]::after{content:" " attr(data-time)}';document.head.appendChild(style);
+// alerts when the time runs down or the padlock shows; just losing sight of the icon never triggers it
 window.nwFamiliar=function(a){if(!busy&&Date.now()-last>2000){last=Date.now();scan()}
- a.functional=got!==null;if(got===null)return a.setTriggered(false);
- // icon not seen for 8 s means the familiar has gone
- const left=Date.now()-seen>8000?0:expected();
- a.bar=Math.max(0,Math.min(1,1-left/a.vars.starttime));a.setTriggered(left<=a.vars.endtime)};
+ if(gone){a.functional=true;label("gone");a.bar=1;return a.setTriggered(true)}
+ a.functional=got!==null;if(got===null){label("");return a.setTriggered(false)}
+ const left=expected(),warn=a.vars.endtime>0?a.vars.endtime:60,s=Math.ceil(left);
+ label(Math.floor(s/60)+":"+String(s%60).padStart(2,"0"));
+ a.bar=Math.max(0,Math.min(1,1-left/a.vars.starttime));a.setTriggered(left<=warn)};
 window.nwFamiliarTest=readFrom;
 })();
