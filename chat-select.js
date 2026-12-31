@@ -369,7 +369,7 @@
     }
 
     try {
-      if (forceRescan && window.nwChat) window.nwChat.tryFind(reader);
+      if (forceRescan && window.nwChat) window.nwChat.tryFind(reader, true);
       else if (forceRescan && reader.find) reader.find();
       else shared.tryFind();
     } catch (_) {}
@@ -436,9 +436,12 @@
 
     wrap.appendChild(selector);
     wrap.appendChild(scan);
-    if (window.nwAudioPicker) wrap.appendChild(window.nwAudioPicker());
+    const holder = document.createElement("div");
+    holder.appendChild(wrap);
+    if (window.nwChat) holder.appendChild(window.nwChat.controls());
+    if (window.nwAudioPicker) holder.appendChild(window.nwAudioPicker());
     setTimeout(() => refresh(true, true), 1);
-    return wrap;
+    return holder;
   }
 
   function installStyles() {

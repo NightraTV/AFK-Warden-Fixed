@@ -23,19 +23,39 @@ async function scan(rect){busy=true;try{const d=A1lib.capture(rect.x,rect.y,rect
  const now=await lines(d);if(prev){const left=prev.map(norm);for(const l of now){const i=left.indexOf(norm(l));if(i<0)queue.push({text:l,fragments:[{text:l,color:[255,255,255]}]});else left.splice(i,1)}}prev=now
  }catch(e){console.log("chat read failed",e)}finally{busy=false}}
 window.nwChat={lines,findBoxes,raw:async c=>(await(await engine()).recognize(c)).data.text.trim(),
- tryFind(reader){if(reader.pos||Date.now()-lastFind<3000)return;lastFind=Date.now();apply(reader)},
+ tryFind(reader,force){if(reader.pos||(!force&&Date.now()-lastFind<3000))return;lastFind=Date.now();apply(reader)},
  read(reader){const b=reader.pos&&reader.pos.mainbox;if(!b)return[];if(!busy&&Date.now()-lastScan>1200){lastScan=Date.now();scan(b.rect)}return queue.splice(0)}};
 window.nwChatT={};
 for(const[k,u]of Object.entries(window.nwChatImg||{})){const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const g=c.getContext("2d");g.drawImage(i,0,0);nwChatT[k]=g.getImageData(0,0,i.width,i.height)};i.src=u}
-// manual selection
-function select(btn){const say=t=>btn.textContent=t,at=()=>{const m=window.alt1?alt1.mousePosition:-1;return m<0?null:{x:m>>16,y:m&65535}};
- say("Top left…");setTimeout(()=>{const a=at();say("Bottom right…");setTimeout(()=>{const b=at();
-  if(!a||!b||b.x-a.x<100||b.y-a.y<30){say("Try again");return}
-  localStorage.setItem("nwChatBox",JSON.stringify({x:a.x,y:a.y,w:b.x-a.x,h:b.y-a.y}));
-  for(const k of Object.keys(localStorage))if(/nightra.*chat/i.test(k))localStorage.removeItem(k);location.reload()},4000)},4000)}
-addEventListener("load",()=>{const row=document.getElementById("settingsbutton")?.parentElement;if(!row)return;
- const b=document.createElement("button");b.className="nw-btn";b.textContent="Chat area";
- b.title="Hover the top left of the chat text, then the bottom right (4 seconds each). Right-click to return to automatic.";
- b.onclick=()=>select(b);b.oncontextmenu=e=>{e.preventDefault();localStorage.removeItem("nwChatBox");location.reload()};
- row.insertBefore(b,document.getElementById("alarmmute"))});
+// manual selection: drag a box over a picture of the game screen
+function rescan(){for(const k of Object.keys(localStorage))if(/nightra.*chat/i.test(k))localStorage.removeItem(k);
+ prev=null;queue=[];window.NightraChatSelect?.refresh(true,true)}
+function draw(owner,done){
+ const shot=window.alt1&&A1lib.captureHoldFullRs();if(!shot){done("Couldn't capture RuneScape.");return}
+ const data=shot.toData();
+ const w=(owner||window).open("","nwdraw",`width=${Math.min(1400,screen.availWidth-40)},height=${Math.min(800,screen.availHeight-60)}`);
+ if(!w){done("The drawing window was blocked.");return}
+ const doc=w.document;doc.title="Draw chat box";doc.body.replaceChildren();
+ doc.body.style.cssText="margin:0;background:#181513;color:#e6dac3;font:13px 'Segoe UI',Arial,sans-serif;user-select:none";
+ const tip=doc.createElement("div");tip.style.padding="6px";tip.textContent="Drag around the chat messages only (leave out the tabs and typing line). Esc cancels.";
+ const c=doc.createElement("canvas");c.width=data.width;c.height=data.height;c.style.cssText="display:block;width:100%;cursor:crosshair";
+ doc.body.append(tip,c);const g=c.getContext("2d");
+ const pic=document.createElement("canvas");pic.width=data.width;pic.height=data.height;pic.getContext("2d").putImageData(data,0,0);g.drawImage(pic,0,0);
+ let a=null;
+ const at=e=>{const r=c.getBoundingClientRect(),f=(v,m)=>Math.round(Math.max(0,Math.min(m,v)));
+  return{x:f((e.clientX-r.left)*c.width/r.width,c.width),y:f((e.clientY-r.top)*c.height/r.height,c.height)}};
+ const area=(p,q)=>({x:Math.min(p.x,q.x),y:Math.min(p.y,q.y),w:Math.abs(p.x-q.x),h:Math.abs(p.y-q.y)});
+ c.onmousedown=e=>{if(e.button===0)a=at(e)};
+ doc.onmousemove=e=>{if(!a)return;const b=area(a,at(e));g.drawImage(pic,0,0);g.strokeStyle="#fff";g.lineWidth=3;g.strokeRect(b.x,b.y,b.w,b.h)};
+ doc.onmouseup=e=>{if(!a)return;const b=area(a,at(e));a=null;
+  if(b.w<100||b.h<30){g.drawImage(pic,0,0);tip.textContent="That box is too small. Drag again.";return}
+  localStorage.setItem("nwChatBox",JSON.stringify(b));w.close();rescan();done()};
+ doc.onkeydown=e=>{if(e.key==="Escape")w.close()}}
+window.nwChat.controls=function(){
+ const wrap=document.createElement("div"),note=document.createElement("div");wrap.style.margin="2px 5px 6px";
+ const button=(t,f)=>{const b=document.createElement("input");b.type="button";b.value=t;b.className="pb2-button";b.style.cssText="display:inline-block;margin:0 4px 0 0";b.onclick=f;return b};
+ const show=msg=>{const m=localStorage.getItem("nwChatBox");auto.disabled=!m;
+  note.textContent=msg||(m?"Using your drawn box.":"Finding chat automatically.")};
+ const auto=button("Use automatic",()=>{localStorage.removeItem("nwChatBox");rescan();show()});
+ wrap.append(button("Draw box",e=>draw(e.target.ownerDocument.defaultView,show)),auto,note);show();return wrap};
 })();
