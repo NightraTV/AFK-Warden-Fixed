@@ -120,7 +120,7 @@
 
   function optionsFor(pos) {
     if (!pos || !Array.isArray(pos.boxes) || pos.boxes.length === 0) {
-      return [{ value: "0", text: "Auto" }];
+      return [{ value: "0", text: "No chat found" }];
     }
 
     return pos.boxes.map((box, index) => {
@@ -369,7 +369,8 @@
     }
 
     try {
-      if (forceRescan && reader.find) reader.find();
+      if (forceRescan && window.nwChat) window.nwChat.tryFind(reader);
+      else if (forceRescan && reader.find) reader.find();
       else shared.tryFind();
     } catch (_) {}
 
@@ -408,7 +409,6 @@
   }
 
   function installToolbarSelector() {
-    return;
     if (document.getElementById("nightra-chat-select")) return;
 
     const settingsButton = document.getElementById("settingsbutton");
@@ -417,6 +417,8 @@
 
     const selector = makeSelector("nightra-chat-select");
     selector.id = "nightra-chat-select";
+    selector.title = "Choose which chat box to read. Click to scan again.";
+    selector.addEventListener("mousedown", () => { if (selector.options.length < 2) refresh(true, true); });
     row.insertBefore(selector, settingsButton.nextSibling);
   }
 
