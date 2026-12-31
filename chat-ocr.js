@@ -22,7 +22,7 @@ async function lines(data){const{data:r}=await(await engine()).recognize(prepare
 async function scan(rect){busy=true;try{const d=A1lib.capture(rect.x,rect.y,rect.width,rect.height);if(!d)return;
  const now=await lines(d);if(prev){const left=prev.map(norm);for(const l of now){const i=left.indexOf(norm(l));if(i<0)queue.push({text:l,fragments:[{text:l,color:[255,255,255]}]});else left.splice(i,1)}}prev=now
  }catch(e){console.log("chat read failed",e)}finally{busy=false}}
-window.nwChat={lines,findBoxes,
+window.nwChat={lines,findBoxes,raw:async c=>(await(await engine()).recognize(c)).data.text.trim(),
  tryFind(reader){if(reader.pos||Date.now()-lastFind<3000)return;lastFind=Date.now();apply(reader)},
  read(reader){const b=reader.pos&&reader.pos.mainbox;if(!b)return[];if(!busy&&Date.now()-lastScan>1200){lastScan=Date.now();scan(b.rect)}return queue.splice(0)}};
 window.nwChatT={};
