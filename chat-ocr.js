@@ -2,13 +2,10 @@
 (function(){
 let workers={},lastPix="",busy=false,queue=[],prev=null,found=[],lastFind=0,lastScan=0;
 const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
-function findBoxes(img){const m=localStorage.getItem("nwChatBox");if(m)return[JSON.parse(m)];
- const s=img||A1lib.captureHoldFullRs(),t=window.nwChatT;if(!s||!t.doc||!t.minus||!t.bubble)return[];
- const docs=s.findSubimage(t.doc),minus=s.findSubimage(t.minus),bubbles=s.findSubimage(t.bubble),out=[];
- for(const d of docs){const r=minus.filter(p=>p.x>d.x&&Math.abs(p.y-d.y)<4).sort((a,b)=>a.x-b.x)[0];if(!r)continue;
-  const b=bubbles.filter(p=>p.x>d.x&&p.x<r.x&&p.y>d.y+40).sort((a,b)=>a.y-b.y)[0];if(!b)continue;
-  out.push({x:d.x-4,y:d.y+15,w:r.x-d.x+2,h:b.y-d.y-24})}
- return out}
+// the chat area is only ever the box you draw
+function findBoxes(){const m=localStorage.getItem("nwChatBox");return m?[JSON.parse(m)]:[]}
+// hide or show the white outlines drawn on the game
+window.nwOutline=(...a)=>{if(window.alt1&&localStorage.getItem("nwHideBoxes")==="0")alt1.overLayRect(...a)};
 function apply(reader){found=findBoxes();if(!found.length)return false;
  const boxes=found.map((b,i)=>({rect:new A1lib.Rect(b.x,b.y,b.w,b.h),type:i?"unknown":"main",timestamp:false,leftfound:true,line0x:0,line0y:0}));
  reader.pos={mainbox:boxes[0],boxes,nw:true};prev=null;return true}
@@ -61,18 +58,24 @@ function draw(owner,done){
  let a=null;
  const at=e=>{const r=c.getBoundingClientRect(),f=(v,m)=>Math.round(Math.max(0,Math.min(m,v)));
   return{x:f((e.clientX-r.left)*c.width/r.width,c.width),y:f((e.clientY-r.top)*c.height/r.height,c.height)}};
+ const outline=(b,ms)=>alt1.overLayRect(A1lib.mixColor(255,255,255),b.x,b.y,b.w,b.h,ms,2);
+ const old=findBoxes()[0];
+ const paint=()=>{g.drawImage(pic,0,0);if(old){g.strokeStyle="#f1ae41";g.lineWidth=2;g.strokeRect(old.x,old.y,old.w,old.h)}};
+ paint();if(old){outline(old,700);const t=setInterval(()=>w.closed||findBoxes()[0]?.x!==old.x||findBoxes()[0]?.y!==old.y?clearInterval(t):outline(old,700),600)}
  const area=(p,q)=>({x:Math.min(p.x,q.x),y:Math.min(p.y,q.y),w:Math.abs(p.x-q.x),h:Math.abs(p.y-q.y)});
  c.onmousedown=e=>{if(e.button===0)a=at(e)};
  doc.onmousemove=e=>{if(!a)return;const b=area(a,at(e));g.drawImage(pic,0,0);g.strokeStyle="#fff";g.lineWidth=3;g.strokeRect(b.x,b.y,b.w,b.h)};
  doc.onmouseup=e=>{if(!a)return;const b=area(a,at(e));a=null;
   if(b.w<100||b.h<30){g.drawImage(pic,0,0);tip.textContent="That box is too small. Drag again.";return}
-  localStorage.setItem("nwChatBox",JSON.stringify(b));w.close();rescan();done()};
+  localStorage.setItem("nwChatBox",JSON.stringify(b));w.close();rescan();outline(b,4000);done()};
  doc.onkeydown=e=>{if(e.key==="Escape")w.close()}}
+window.nwChat.draw=draw;
 window.nwChat.controls=function(){
  const wrap=document.createElement("div"),note=document.createElement("div");wrap.style.margin="2px 5px 6px";
- const button=(t,f)=>{const b=document.createElement("input");b.type="button";b.value=t;b.className="pb2-button";b.style.cssText="display:inline-block;margin:0 4px 0 0";b.onclick=f;return b};
- const show=msg=>{const m=localStorage.getItem("nwChatBox");auto.disabled=!m;
-  note.textContent=msg||(m?"Using your drawn box.":"Finding chat automatically.")};
- const auto=button("Use automatic",()=>{localStorage.removeItem("nwChatBox");rescan();show()});
- wrap.append(button("Draw box",e=>draw(e.target.ownerDocument.defaultView,show)),auto,note);show();return wrap};
+ const button=document.createElement("input");button.type="button";button.value="Draw Box";button.className="pb2-button";button.style.cssText="display:inline-block;margin:0";
+ const show=msg=>{note.textContent=msg||(localStorage.getItem("nwChatBox")?"Using your drawn box.":"Draw a box around your chat to use chat alerts.")};
+ button.onclick=e=>draw(e.target.ownerDocument.defaultView,show);
+ const row=document.createElement("label"),hide=document.createElement("input");row.style.display="block";hide.type="checkbox";hide.checked=localStorage.getItem("nwHideBoxes")!=="0";
+ hide.onchange=()=>localStorage.setItem("nwHideBoxes",hide.checked?"1":"0");row.append(hide," Hide box outlines");
+ wrap.append(button,note,row);show();return wrap};
 })();
