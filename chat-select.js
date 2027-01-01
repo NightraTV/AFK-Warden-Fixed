@@ -1,3 +1,10 @@
+// Alt1's older browser lacks replaceChildren (used here and in nightra.js)
+for (const proto of [Element.prototype, Document.prototype, DocumentFragment.prototype]) {
+  if (!proto.replaceChildren) proto.replaceChildren = function (...nodes) {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    this.append(...nodes);
+  };
+}
 (function () {
   "use strict";
 

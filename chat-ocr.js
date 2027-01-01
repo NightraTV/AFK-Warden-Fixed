@@ -35,7 +35,7 @@ function draw(owner,done){
  const data=shot.toData();
  const w=(owner||window).open("","nwdraw",`width=${Math.min(1400,screen.availWidth-40)},height=${Math.min(800,screen.availHeight-60)}`);
  if(!w){done("The drawing window was blocked.");return}
- const doc=w.document;doc.title="Draw chat box";doc.body.replaceChildren();
+ const doc=w.document;doc.title="Draw chat box";doc.body.textContent="";
  doc.body.style.cssText="margin:0;background:#181513;color:#e6dac3;font:13px 'Segoe UI',Arial,sans-serif;user-select:none";
  const tip=doc.createElement("div");tip.style.padding="6px";tip.textContent="Drag around the chat messages only (leave out the tabs and typing line). Esc cancels.";
  const c=doc.createElement("canvas");c.width=data.width;c.height=data.height;c.style.cssText="display:block;width:100%;cursor:crosshair";
