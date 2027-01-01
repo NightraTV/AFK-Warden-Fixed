@@ -1,6 +1,6 @@
 // Reader for the modern chat font, with automatic and manual chat area finding
 (function(){
-let worker,busy=false,queue=[],prev=null,found=[],lastFind=0,lastScan=0;
+let workers={},lastPix="",busy=false,queue=[],prev=null,found=[],lastFind=0,lastScan=0;
 const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 function findBoxes(img){const m=localStorage.getItem("nwChatBox");if(m)return[JSON.parse(m)];
  const s=img||A1lib.captureHoldFullRs(),t=window.nwChatT;if(!s||!t.doc||!t.minus||!t.bubble)return[];
@@ -12,19 +12,36 @@ function findBoxes(img){const m=localStorage.getItem("nwChatBox");if(m)return[JS
 function apply(reader){found=findBoxes();if(!found.length)return false;
  const boxes=found.map((b,i)=>({rect:new A1lib.Rect(b.x,b.y,b.w,b.h),type:i?"unknown":"main",timestamp:false,leftfound:true,line0x:0,line0y:0}));
  reader.pos={mainbox:boxes[0],boxes,nw:true};prev=null;return true}
-function engine(){return worker||(worker=Tesseract.createWorker("eng",1,{workerPath:new URL("vendor/ocr/worker.min.js",document.baseURI).href,
+// chat has its own reader so XP and familiar reads never hold it up
+function engine(n){return workers[n]||(workers[n]=Tesseract.createWorker("eng",1,{workerPath:new URL("vendor/ocr/worker.min.js",document.baseURI).href,
  corePath:new URL("vendor/ocr/",document.baseURI).href.replace(/\/$/,""),langPath:new URL("vendor/ocr",document.baseURI).href,workerBlobURL:false}))}
 // coloured text on a dark panel becomes black text on white, 3x larger
 function prepare(d){const a=document.createElement("canvas");a.width=d.width;a.height=d.height;const g=a.getContext("2d"),o=g.createImageData(d.width,d.height);
  for(let i=0;i<d.data.length;i+=4){const v=Math.max(d.data[i],d.data[i+1],d.data[i+2]),w=255-Math.max(0,Math.min(255,(v-60)*1.6));o.data[i]=o.data[i+1]=o.data[i+2]=w;o.data[i+3]=255}
  g.putImageData(o,0,0);const b=document.createElement("canvas");b.width=d.width*3;b.height=d.height*3;b.getContext("2d").drawImage(a,0,0,b.width,b.height);return b}
-async function lines(data){const{data:r}=await(await engine()).recognize(prepare(data));return r.text.split("\n").map(s=>s.trim()).filter(s=>norm(s).length>3)}
+async function lines(data){const{data:r}=await(await engine("chat")).recognize(prepare(data));return r.text.split("\n").map(s=>s.trim()).filter(s=>norm(s).length>3)}
+// true when two readings are the same line, allowing for a few misread letters
+function same(a,b){const max=Math.floor(Math.max(a.length,b.length)*.2);if(Math.abs(a.length-b.length)>max)return false;
+ let row=Array.from({length:b.length+1},(_,j)=>j);
+ for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next}
+ return row[b.length]<=max}
+// chat only grows at the bottom: find how far it scrolled, and only the lines below that are new
+function fresh(old,now){const a=old.map(norm),b=now.map(norm);
+ for(let k=0;k<b.length;k++){const n=Math.min(a.length,b.length-k);let hit=0;
+  for(let i=1;i<=n;i++)if(same(a[a.length-i],b[b.length-k-i]))hit++;
+  if(n&&hit/n>=.6)return now.slice(now.length-k)}
+ return now}
 async function scan(rect){busy=true;try{const d=A1lib.capture(rect.x,rect.y,rect.width,rect.height);if(!d)return;
- const now=await lines(d);if(prev){const left=prev.map(norm);for(const l of now){const i=left.indexOf(norm(l));if(i<0)queue.push({text:l,fragments:[{text:l,color:[255,255,255]}]});else left.splice(i,1)}}prev=now
+ // skip the slow read when the bright text pixels haven't changed
+ let pix="";for(let i=0;i<d.data.length;i+=4)pix+=Math.max(d.data[i],d.data[i+1],d.data[i+2])>140?1:0;
+ if(prev&&pix===lastPix)return;
+ const now=await lines(d);lastPix=pix;if(!now.length)return;
+ if(prev)for(const l of fresh(prev,now))queue.push({text:l,fragments:[{text:l,color:[255,255,255]}]});
+ prev=now
  }catch(e){console.log("chat read failed",e)}finally{busy=false}}
-window.nwChat={lines,findBoxes,raw:async c=>(await(await engine()).recognize(c)).data.text.trim(),
+window.nwChat={lines,findBoxes,raw:async c=>(await(await engine("digits")).recognize(c)).data.text.trim(),
  tryFind(reader,force){if(reader.pos||(!force&&Date.now()-lastFind<3000))return;lastFind=Date.now();apply(reader)},
- read(reader){const b=reader.pos&&reader.pos.mainbox;if(!b)return[];if(!busy&&Date.now()-lastScan>1200){lastScan=Date.now();scan(b.rect)}return queue.splice(0)}};
+ read(reader){const b=reader.pos&&reader.pos.mainbox;if(!b)return[];if(!busy&&Date.now()-lastScan>600){lastScan=Date.now();scan(b.rect)}return queue.splice(0)}};
 window.nwChatT={};
 for(const[k,u]of Object.entries(window.nwChatImg||{})){const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const g=c.getContext("2d");g.drawImage(i,0,0);nwChatT[k]=g.getImageData(0,0,i.width,i.height)};i.src=u}
 // manual selection: drag a box over a picture of the game screen
